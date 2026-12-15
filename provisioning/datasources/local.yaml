@@ -1,0 +1,9 @@
+apiVersion: 1
+datasources:
+  - name: Lab Prometheus
+    uid: lab
+    type: prometheus
+    url: http://prometheus:9090
+    access: proxy
+    isDefault: true
+    jsonData: {timeInterval: 5s}

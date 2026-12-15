@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+wait_for() {
+  for attempt in {1..30}; do
+    if curl -fsSG --max-time 3 http://127.0.0.1:9098/api/v1/query --data-urlencode "query=$1" |
+      python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin)["data"]["result"])'; then
+      echo "$(date -Is) $2"
+      return
+    fi
+    sleep 2
+  done
+  echo "Timed out waiting for $2" >&2
+  return 1
+}
+healthy='probe_success{job="site"} == 1 unless on() ALERTS{alertname="SiteDown"}'
+wait_for "$healthy" "Site healthy"
+trap 'docker compose start site' EXIT
+docker compose stop site
+wait_for 'ALERTS{alertname="SiteDown",alertstate="firing"} == 1' "SiteDown firing"
+docker compose start site
+trap - EXIT
+wait_for "$healthy" "Site recovered and alert cleared"
+

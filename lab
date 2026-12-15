@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+echo "SM | DevOps Home Lab · WSL 2 | Built by Sahil Modan · @SahilModan333"
+state="$HOME/.config/sm-wsl"
+umask 077
+mkdir -p "$state"
+if [[ ! -s "$state/password" ]]; then
+  openssl rand -hex 20 > "$state/password"
+fi
+export LAB_PASSWORD="$(cat "$state/password")"
+export COMPOSE_PROJECT_NAME=sm-wsl
+case "${1:-status}" in
+  up)
+    for cmd in docker python3 curl openssl; do
+      command -v "$cmd" >/dev/null || { echo "Missing $cmd. See docs/setup.md"; exit 1; }
+    done
+    docker compose version
+    docker info >/dev/null
+    test -S /run/containerd/containerd.sock || { echo 'Need native Docker Engine in Ubuntu. See docs/setup.md'; exit 1; }
+    docker compose up -d
+    echo 'Open http://127.0.0.1:8188/ then run bash lab verify'
+    ;;
+  verify) bash verify ;;
+  status) docker compose ps -a ;;
+  down) docker compose down ;;
+  drill) bash drill ;;
+  *) docker compose "$@" ;;
+esac

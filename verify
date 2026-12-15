@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+for attempt in {1..30}; do
+  if curl -fsS --max-time 3 http://127.0.0.1:8188/ | grep -q SahilModan333 &&
+     python3 check-resources.py; then
+    echo "SM | All 19 Grafana panels returned data."
+    exit 0
+  fi
+  echo "Waiting for samples ($attempt/30)"
+  sleep 3
+done
+exit 1

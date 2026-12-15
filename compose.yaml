@@ -1,0 +1,77 @@
+name: sm-wsl
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: 5m, max-file: "3"}
+services:
+  node:
+    <<: *service
+    image: prom/node-exporter:v1.9.1
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.filesystem
+      - --collector.filesystem.mount-points-include=^/$$
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+  cadvisor:
+    <<: *service
+    image: ghcr.io/google/cadvisor:0.55.1
+    cgroup: host
+    command:
+      - --docker_only=true
+      - --store_container_labels=false
+      - --housekeeping_interval=5s
+      - --enable_metrics=cpu,memory,diskIO,network
+    volumes:
+      - /sys:/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - /proc:/rootfs/proc:ro
+  site:
+    <<: *service
+    image: nginx:1.28-alpine
+    volumes: ['./site:/usr/share/nginx/html:ro']
+    ports: ["127.0.0.1:8188:80"]
+  probe:
+    <<: *service
+    image: prom/blackbox-exporter:v0.27.0
+    volumes: ["./probe.yml:/etc/blackbox_exporter/config.yml:ro"]
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9098:9090"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+  grafana:
+    <<: *service
+    image: grafana/grafana:12.1.0
+    ports: ["127.0.0.1:3308:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${LAB_PASSWORD:?Start with bash lab up}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /opt/lab/home.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./home.json:/opt/lab/home.json:ro
+      - ./resources.json:/opt/lab/resources.json:ro
+volumes:
+  metrics:
+  grafana:
+
